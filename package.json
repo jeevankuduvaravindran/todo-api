@@ -1,0 +1,42 @@
+{
+  "name": "todo-api",
+  "version": "1.0.0",
+  "description": "Simple Node.js API with Docker, tests, and Helm chart",
+  "private": true,
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "jest --runInBand --coverage",
+    "test:ci": "npm test",
+    "docker:up": "docker compose up --build api",
+    "docker:test": "docker compose --profile test up --build --abort-on-container-exit unit-tests"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "mongodb": "^7.0.0"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "supertest": "^7.0.0"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "collectCoverage": true,
+    "collectCoverageFrom": [
+      "src/**/*.js",
+      "!src/server.js"
+    ],
+    "coverageThreshold": {
+      "global": {
+        "branches": 90,
+        "functions": 90,
+        "lines": 90,
+        "statements": 90
+      }
+    }
+  }
+}

@@ -1,0 +1,140 @@
+# Todo API
+
+A production-ready Todo API with:
+
+- `GET /health` endpoint returning `{ "status": "healthy" }`
+- `GET /` endpoint returning `{ "message": "todo-api" }`
+- MongoDB-backed Todo CRUD endpoints:
+  - `POST /todos`
+  - `GET /todos`
+  - `GET /todos/:id`
+  - `PUT /todos/:id`
+  - `DELETE /todos/:id`
+- Unit tests with coverage gate (`>= 90%`)
+- Docker multi-stage build
+- Docker Compose for app + MongoDB + test execution in containers
+- Helm chart for Kubernetes deployment
+
+## GitHub Copilot customizations in this repo
+
+This repository is now set up with multiple GitHub Copilot customization features:
+
+- Repository-wide instructions: [.github/copilot-instructions.md](.github/copilot-instructions.md)
+- Path-specific Node.js instructions: [.github/instructions/nodejs.instructions.md](.github/instructions/nodejs.instructions.md)
+- Agent instructions: [AGENTS.md](AGENTS.md)
+- Project skill: [.github/skills/feature-developer/SKILL.md](.github/skills/feature-developer/SKILL.md)
+- Project skill: [.github/skills/deployment-readiness/SKILL.md](.github/skills/deployment-readiness/SKILL.md)
+- Project skill: [.github/skills/api-contract-validator/SKILL.md](.github/skills/api-contract-validator/SKILL.md)
+- Project skill: [.github/skills/security-hardening/SKILL.md](.github/skills/security-hardening/SKILL.md)
+- Project skill: [.github/skills/docker-optimization/SKILL.md](.github/skills/docker-optimization/SKILL.md)
+- Project skill: [.github/skills/ci-failure-triage/SKILL.md](.github/skills/ci-failure-triage/SKILL.md)
+
+## CI pipeline
+
+An Azure Pipelines config is included at [azure-pipelines.yml](azure-pipelines.yml).
+
+It validates:
+
+- dependency install with `npm ci`
+- unit tests and coverage report generation
+- Docker Compose configuration rendering
+- Helm template rendering (non-blocking step)
+
+Deployment validation artifacts are written to `output/deployment-readiness/` inside the workspace.
+
+### Agent skill details
+
+The `feature-developer` skill focuses on feature changes and test quality:
+
+- add/modify API features
+- write/update unit tests
+- maintain `>= 90%` global coverage
+
+The `deployment-readiness` skill focuses on release-safe deployment updates:
+
+- update Helm values/templates for app changes
+- validate probes/ports/env/resource defaults
+- check chart render/lint workflows for production readiness
+- include release-readiness gates (upgrade path, rollback approach, post-deploy checks)
+- classify change impact vs previous release and apply semantic version bumps:
+  - breaking change -> major
+  - non-breaking feature change -> minor
+  - fix-only change -> patch
+  - keep versions aligned in `package.json` and `helm/todo-api/Chart.yaml`
+
+The `api-contract-validator` skill focuses on response/status consistency and compatibility.
+
+The `security-hardening` skill focuses on dependency/runtime/container/deployment security guardrails.
+
+The `docker-optimization` skill focuses on fast, reproducible, and secure Docker/Compose workflows.
+
+The `ci-failure-triage` skill focuses on diagnosing and fixing failures in the Azure pipeline steps for this repository.
+
+Supporting checklist:
+
+- [.github/skills/feature-developer/references/feature-validation-checklist.md](.github/skills/feature-developer/references/feature-validation-checklist.md)
+- [.github/skills/deployment-readiness/references/deployment-validation-checklist.md](.github/skills/deployment-readiness/references/deployment-validation-checklist.md)
+- [.github/skills/api-contract-validator/references/api-contract-checklist.md](.github/skills/api-contract-validator/references/api-contract-checklist.md)
+- [.github/skills/security-hardening/references/security-hardening-checklist.md](.github/skills/security-hardening/references/security-hardening-checklist.md)
+- [.github/skills/docker-optimization/references/docker-optimization-checklist.md](.github/skills/docker-optimization/references/docker-optimization-checklist.md)
+- [.github/skills/ci-failure-triage/references/ci-failure-signatures.md](.github/skills/ci-failure-triage/references/ci-failure-signatures.md)
+
+### Additional Copilot features you can add next
+
+- Prompt files in `.github/prompts/*.prompt.md` for repeatable tasks (for example: endpoint scaffolding, test generation, release checklist).
+- MCP server configuration in repository settings to let Copilot coding agent use approved external tools.
+- Additional focused skills under `.github/skills/` for domains such as observability/runbook automation.
+
+## Prerequisites
+
+- Node.js 22+
+- Docker + Docker Compose plugin
+- Helm 3+
+
+## Run locally
+
+```bash
+npm install
+npm start
+```
+
+API runs on `http://localhost:3000`.
+
+MongoDB is expected at `mongodb://localhost:27017` by default.
+
+## Run tests locally
+
+```bash
+npm test
+```
+
+## Run with Docker
+
+Build and run API:
+
+```bash
+docker compose up --build api
+```
+
+Run unit tests in container:
+
+```bash
+docker compose --profile test up --build --abort-on-container-exit unit-tests
+```
+
+## Helm deployment
+
+Install chart:
+
+```bash
+helm upgrade --install todo-api ./helm/todo-api \
+  --namespace todo-api --create-namespace
+```
+
+Override image repository/tag as needed:
+
+```bash
+helm upgrade --install todo-api ./helm/todo-api \
+  --set image.repository=<your-registry>/todo-api \
+  --set image.tag=<your-tag>
+```

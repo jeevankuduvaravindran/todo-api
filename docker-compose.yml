@@ -1,0 +1,52 @@
+services:
+  mongodb:
+    image: mongo:7
+    environment:
+      MONGO_INITDB_DATABASE: todo_api
+    volumes:
+      - mongodb_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      target: production
+    image: todo-api:latest
+    environment:
+      PORT: 3000
+      MONGODB_URI: mongodb://mongodb:27017
+      MONGODB_DB_NAME: todo_api
+    ports:
+      - "3000:3000"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  unit-tests:
+    build:
+      context: .
+      target: test
+    image: todo-api:test
+    environment:
+      NODE_ENV: test
+      MONGODB_URI: mongodb://mongodb:27017
+      MONGODB_DB_NAME: todo_api
+    command: npm test
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    profiles:
+      - test
+
+volumes:
+  mongodb_data:
