@@ -1,3 +1,5 @@
+name: todo-api-$(Date:yyyyMMdd)$(Rev:.r)
+
 trigger:
   branches:
     include:
@@ -13,40 +15,269 @@ pool:
 
 variables:
   NODE_VERSION: '22.x'
+  imageName: 'todo-api'
+  chartDirectory: 'helm/todo-api'
+  chartName: 'todo-api'
+  azureServiceConnection: 'azure-personal'
+  acrNameDev: 'devuksacr01'
+  acrNamePrd: 'prduksacr01'
 
 stages:
   - stage: Validate
-    displayName: Validate Build and Tests
+    displayName: Validate and SAST
     jobs:
-      - job: node_api_validation
-        displayName: Node API Validation
+      - job: validate_and_sast
+        displayName: Validate code and security checks
+        timeoutInMinutes: '30'
         steps:
-          - task: UseNode@1
+          - checkout: self
+
+          - task: NodeTool@0
             displayName: Use Node.js $(NODE_VERSION)
             inputs:
-              version: $(NODE_VERSION)
+              versionSpec: $(NODE_VERSION)
 
-          - script: npm ci
+          - bash: |
+              set -euo pipefail
+              npm ci
             displayName: Install dependencies
 
-          - script: |
+          - bash: |
+              set -euo pipefail
               npm test -- --coverageReporters=cobertura --coverageReporters=lcov --coverageReporters=text
             displayName: Run unit tests with coverage
 
-          - task: PublishCodeCoverageResults@2
+          - bash: |
+              set -euo pipefail
+              SUMMARY_FILE="$(System.DefaultWorkingDirectory)/coverage/cobertura-coverage.xml"
+              REPORT_DIR="$(System.DefaultWorkingDirectory)/coverage"
+
+              if [ ! -f "$SUMMARY_FILE" ]; then
+                echo "Coverage summary file not found: $SUMMARY_FILE"
+                exit 1
+              fi
+
+              echo "##vso[codecoverage.publish codecoveragetool=Cobertura;summaryfile=$SUMMARY_FILE;reportdirectory=$REPORT_DIR;]"
             displayName: Publish coverage report
             condition: succeededOrFailed()
+
+          - bash: |
+              set -euo pipefail
+              npm audit --audit-level=high
+            displayName: Dependency vulnerability scan (npm audit)
+
+          - bash: |
+              set -euo pipefail
+              sudo apt-get update
+              sudo apt-get install -y wget apt-transport-https gnupg lsb-release
+              wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key | sudo gpg --dearmor -o /usr/share/keyrings/trivy.gpg
+              echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb $(lsb_release -sc) main" | sudo tee /etc/apt/sources.list.d/trivy.list
+              sudo apt-get update
+              sudo apt-get install -y trivy
+              trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --exit-code 1 --no-progress .
+            displayName: SAST and repo security scan (Trivy)
+
+          - bash: |
+              set -euo pipefail
+              curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+              helm version
+            displayName: Install Helm CLI
+
+          - bash: |
+              set -euo pipefail
+              docker compose config > compose-config.yaml
+              helm template todo-api ./helm/todo-api > helm-render.yaml
+            displayName: Validate compose and Helm templates
+
+  - stage: Build
+    displayName: Build image and chart
+    dependsOn: Validate
+    condition: succeeded()
+    jobs:
+      - job: build_image_chart
+        displayName: Build Docker image and Helm chart package
+        timeoutInMinutes: '45'
+        steps:
+          - checkout: self
+
+          - bash: |
+              set -euo pipefail
+              curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+              helm version
+            displayName: Install Helm CLI
+
+          - bash: |
+              set -euo pipefail
+              IMAGE_TAG="$(Build.BuildId)"
+              CHART_VERSION="0.1.$(Build.BuildId)"
+              APP_VERSION="$IMAGE_TAG"
+              mkdir -p "$(Build.ArtifactStagingDirectory)/image" "$(Build.ArtifactStagingDirectory)/helm" "$(Build.ArtifactStagingDirectory)/metadata"
+
+              docker build -t "$(imageName):$IMAGE_TAG" .
+              docker save "$(imageName):$IMAGE_TAG" -o "$(Build.ArtifactStagingDirectory)/image/$(imageName)-$IMAGE_TAG.tar"
+
+              helm package "$(chartDirectory)" --version "$CHART_VERSION" --app-version "$APP_VERSION" --destination "$(Build.ArtifactStagingDirectory)/helm"
+
+              cat > "$(Build.ArtifactStagingDirectory)/metadata/build-metadata.env" <<EOF
+              IMAGE_NAME=$(imageName)
+              IMAGE_TAG=$IMAGE_TAG
+              CHART_NAME=$(chartName)
+              CHART_VERSION=$CHART_VERSION
+              EOF
+            displayName: Build and package artifacts
+
+          - task: PublishPipelineArtifact@1
+            displayName: Publish image artifact
             inputs:
-              summaryFileLocation: '$(System.DefaultWorkingDirectory)/coverage/cobertura-coverage.xml'
-              failIfCoverageEmpty: true
+              targetPath: '$(Build.ArtifactStagingDirectory)/image'
+              artifact: 'image'
 
-          - script: |
-              mkdir -p output/deployment-readiness
-              docker compose config > output/deployment-readiness/compose-config.yaml
-            displayName: Validate Docker Compose configuration
+          - task: PublishPipelineArtifact@1
+            displayName: Publish Helm artifact
+            inputs:
+              targetPath: '$(Build.ArtifactStagingDirectory)/helm'
+              artifact: 'helm'
 
-          - script: |
-              mkdir -p output/deployment-readiness
-              helm template todo-api ./helm/todo-api > output/deployment-readiness/helm-render.yaml
-            displayName: Render Helm templates
-            continueOnError: true
+          - task: PublishPipelineArtifact@1
+            displayName: Publish metadata artifact
+            inputs:
+              targetPath: '$(Build.ArtifactStagingDirectory)/metadata'
+              artifact: 'metadata'
+
+  - stage: DevPublish
+    displayName: Dev image analysis and publish to ACR
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: dev_publish
+        displayName: Analyze and push image/chart to Dev ACR
+        timeoutInMinutes: '30'
+        steps:
+          - checkout: self
+
+          - bash: |
+              set -euo pipefail
+              curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+              helm version
+            displayName: Install Helm CLI
+
+          - task: DownloadPipelineArtifact@2
+            inputs:
+              buildType: current
+              artifactName: image
+              targetPath: '$(Pipeline.Workspace)/image'
+
+          - task: DownloadPipelineArtifact@2
+            inputs:
+              buildType: current
+              artifactName: helm
+              targetPath: '$(Pipeline.Workspace)/helm'
+
+          - task: DownloadPipelineArtifact@2
+            inputs:
+              buildType: current
+              artifactName: metadata
+              targetPath: '$(Pipeline.Workspace)/metadata'
+
+          - bash: |
+              set -euo pipefail
+              source "$(Pipeline.Workspace)/metadata/build-metadata.env"
+              sudo apt-get update
+              sudo apt-get install -y wget apt-transport-https gnupg lsb-release
+              wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key | sudo gpg --dearmor -o /usr/share/keyrings/trivy.gpg
+              echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb $(lsb_release -sc) main" | sudo tee /etc/apt/sources.list.d/trivy.list
+              sudo apt-get update
+              sudo apt-get install -y trivy
+              trivy image --input "$(Pipeline.Workspace)/image/${IMAGE_NAME}-${IMAGE_TAG}.tar" --severity HIGH,CRITICAL --exit-code 1 --no-progress
+            displayName: Analyze image before dev publish
+
+          - task: AzureCLI@2
+            displayName: Push image and chart to Dev ACR
+            inputs:
+              azureSubscription: $(azureServiceConnection)
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                source "$(Pipeline.Workspace)/metadata/build-metadata.env"
+                ACR_NAME="$(acrNameDev)"
+
+                docker load --input "$(Pipeline.Workspace)/image/${IMAGE_NAME}-${IMAGE_TAG}.tar"
+                docker tag "${IMAGE_NAME}:${IMAGE_TAG}" "${ACR_NAME}.azurecr.io/${IMAGE_NAME}:${IMAGE_TAG}"
+
+                az acr login --name "$ACR_NAME"
+                docker push "${ACR_NAME}.azurecr.io/${IMAGE_NAME}:${IMAGE_TAG}"
+
+                ACCESS_TOKEN=$(az acr login --name "$ACR_NAME" --expose-token --query accessToken -o tsv)
+                echo "$ACCESS_TOKEN" | helm registry login "${ACR_NAME}.azurecr.io" --username 00000000-0000-0000-0000-000000000000 --password-stdin
+                CHART_PACKAGE=$(find "$(Pipeline.Workspace)/helm" -maxdepth 1 -type f -name "${CHART_NAME}-*.tgz" | head -n 1)
+                helm push "$CHART_PACKAGE" "oci://${ACR_NAME}.azurecr.io/helm"
+
+  - stage: PrdPublish
+    displayName: Prd image analysis and publish to ACR
+    dependsOn: DevPublish
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: prd_publish
+        displayName: Analyze and push image/chart to Prd ACR
+        timeoutInMinutes: '30'
+        steps:
+          - checkout: self
+
+          - bash: |
+              set -euo pipefail
+              curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+              helm version
+            displayName: Install Helm CLI
+
+          - task: DownloadPipelineArtifact@2
+            inputs:
+              buildType: current
+              artifactName: image
+              targetPath: '$(Pipeline.Workspace)/image'
+
+          - task: DownloadPipelineArtifact@2
+            inputs:
+              buildType: current
+              artifactName: helm
+              targetPath: '$(Pipeline.Workspace)/helm'
+
+          - task: DownloadPipelineArtifact@2
+            inputs:
+              buildType: current
+              artifactName: metadata
+              targetPath: '$(Pipeline.Workspace)/metadata'
+
+          - bash: |
+              set -euo pipefail
+              source "$(Pipeline.Workspace)/metadata/build-metadata.env"
+              sudo apt-get update
+              sudo apt-get install -y wget apt-transport-https gnupg lsb-release
+              wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key | sudo gpg --dearmor -o /usr/share/keyrings/trivy.gpg
+              echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb $(lsb_release -sc) main" | sudo tee /etc/apt/sources.list.d/trivy.list
+              sudo apt-get update
+              sudo apt-get install -y trivy
+              trivy image --input "$(Pipeline.Workspace)/image/${IMAGE_NAME}-${IMAGE_TAG}.tar" --severity HIGH,CRITICAL --exit-code 1 --no-progress
+            displayName: Analyze image before prd publish
+
+          - task: AzureCLI@2
+            displayName: Push image and chart to Prd ACR
+            inputs:
+              azureSubscription: $(azureServiceConnection)
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                source "$(Pipeline.Workspace)/metadata/build-metadata.env"
+                ACR_NAME="$(acrNamePrd)"
+
+                docker load --input "$(Pipeline.Workspace)/image/${IMAGE_NAME}-${IMAGE_TAG}.tar"
+                docker tag "${IMAGE_NAME}:${IMAGE_TAG}" "${ACR_NAME}.azurecr.io/${IMAGE_NAME}:${IMAGE_TAG}"
+
+                az acr login --name "$ACR_NAME"
+                docker push "${ACR_NAME}.azurecr.io/${IMAGE_NAME}:${IMAGE_TAG}"
+
+                ACCESS_TOKEN=$(az acr login --name "$ACR_NAME" --expose-token --query accessToken -o tsv)
+                echo "$ACCESS_TOKEN" | helm registry login "${ACR_NAME}.azurecr.io" --username 00000000-0000-0000-0000-000000000000 --password-stdin
+                CHART_PACKAGE=$(find "$(Pipeline.Workspace)/helm" -maxdepth 1 -type f -name "${CHART_NAME}-*.tgz" | head -n 1)
+                helm push "$CHART_PACKAGE" "oci://${ACR_NAME}.azurecr.io/helm"

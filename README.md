@@ -29,16 +29,31 @@ This repository is now set up with multiple GitHub Copilot customization feature
 - Project skill: [.github/skills/docker-optimization/SKILL.md](.github/skills/docker-optimization/SKILL.md)
 - Project skill: [.github/skills/ci-failure-triage/SKILL.md](.github/skills/ci-failure-triage/SKILL.md)
 
-## CI pipeline
+## CI/CD pipeline
 
 An Azure Pipelines config is included at [azure-pipelines.yml](azure-pipelines.yml).
 
-It validates:
+It implements this end-to-end flow:
+
+- developer pushes app changes to `todo-api`
+- validation stage runs tests + coverage and SAST/security checks (`npm audit`, Trivy)
+- build stage creates Docker image and OCI-ready Helm chart package and publishes pipeline artifacts
+- environment stages (`DevPublish`, `PrdPublish`) run image analysis then push image + Helm chart to respective ACRs
+- developer updates `flux-cd` manifests with released image/chart tags
+- Flux on AKS pulls Helm chart from ACR and deploys app image to target clusters
+
+Validation checks:
 
 - dependency install with `npm ci`
 - unit tests and coverage report generation
-- Docker Compose configuration rendering
-- Helm template rendering (non-blocking step)
+- SAST and security checks via `npm audit` and `trivy fs`
+- Docker Compose and Helm render validation
+
+Release outputs:
+
+- Docker image artifact (`todo-api:<BuildId>`)
+- Helm chart package artifact (`todo-api-<chartVersion>.tgz`)
+- Build metadata artifact used by publish stages
 
 Deployment validation artifacts are written to `output/deployment-readiness/` inside the workspace.
 
