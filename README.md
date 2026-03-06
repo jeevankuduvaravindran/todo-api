@@ -22,12 +22,13 @@ This repository is now set up with multiple GitHub Copilot customization feature
 - Repository-wide instructions: [.github/copilot-instructions.md](.github/copilot-instructions.md)
 - Path-specific Node.js instructions: [.github/instructions/nodejs.instructions.md](.github/instructions/nodejs.instructions.md)
 - Agent instructions: [AGENTS.md](AGENTS.md)
-- Project skill: [.github/skills/feature-developer/SKILL.md](.github/skills/feature-developer/SKILL.md)
 - Project skill: [.github/skills/deployment-readiness/SKILL.md](.github/skills/deployment-readiness/SKILL.md)
-- Project skill: [.github/skills/api-contract-validator/SKILL.md](.github/skills/api-contract-validator/SKILL.md)
 - Project skill: [.github/skills/security-hardening/SKILL.md](.github/skills/security-hardening/SKILL.md)
 - Project skill: [.github/skills/docker-optimization/SKILL.md](.github/skills/docker-optimization/SKILL.md)
 - Project skill: [.github/skills/ci-failure-triage/SKILL.md](.github/skills/ci-failure-triage/SKILL.md)
+- Project skill: [.github/skills/unit-test-generator/SKILL.md](.github/skills/unit-test-generator/SKILL.md)
+- Project skill: [.github/skills/code-reviewer/SKILL.md](.github/skills/code-reviewer/SKILL.md)
+- Project skill: [.github/skills/refactor-safe/SKILL.md](.github/skills/refactor-safe/SKILL.md)
 
 ## CI/CD pipeline
 
@@ -59,12 +60,6 @@ Deployment validation artifacts are written to `output/deployment-readiness/` in
 
 ### Agent skill details
 
-The `feature-developer` skill focuses on feature changes and test quality:
-
-- add/modify API features
-- write/update unit tests
-- maintain `>= 90%` global coverage
-
 The `deployment-readiness` skill focuses on release-safe deployment updates:
 
 - update Helm values/templates for app changes
@@ -77,22 +72,36 @@ The `deployment-readiness` skill focuses on release-safe deployment updates:
   - fix-only change -> patch
   - keep versions aligned in `package.json` and `helm/todo-api/Chart.yaml`
 
-The `api-contract-validator` skill focuses on response/status consistency and compatibility.
-
 The `security-hardening` skill focuses on dependency/runtime/container/deployment security guardrails.
 
 The `docker-optimization` skill focuses on fast, reproducible, and secure Docker/Compose workflows.
 
 The `ci-failure-triage` skill focuses on diagnosing and fixing failures in the Azure pipeline steps for this repository.
 
-Supporting checklist:
+The `unit-test-generator` skill focuses on creating comprehensive unit tests:
 
-- [.github/skills/feature-developer/references/feature-validation-checklist.md](.github/skills/feature-developer/references/feature-validation-checklist.md)
-- [.github/skills/deployment-readiness/references/deployment-validation-checklist.md](.github/skills/deployment-readiness/references/deployment-validation-checklist.md)
-- [.github/skills/api-contract-validator/references/api-contract-checklist.md](.github/skills/api-contract-validator/references/api-contract-checklist.md)
-- [.github/skills/security-hardening/references/security-hardening-checklist.md](.github/skills/security-hardening/references/security-hardening-checklist.md)
-- [.github/skills/docker-optimization/references/docker-optimization-checklist.md](.github/skills/docker-optimization/references/docker-optimization-checklist.md)
-- [.github/skills/ci-failure-triage/references/ci-failure-signatures.md](.github/skills/ci-failure-triage/references/ci-failure-signatures.md)
+- generate tests for new or changed code across all layers (routes, services, repositories)
+- apply repo-specific mocking strategies (mock service for app tests, mock repository for service tests, mock collection for repository tests)
+- enforce AAA (Arrange-Act-Assert) structure and descriptive test names
+- cover success, failure, validation, edge-case, and regression scenarios
+- maintain `>= 90%` global coverage across statements, branches, functions, and lines
+
+The `code-reviewer` skill performs systematic code review:
+
+- verify correctness, input validation, and error handling
+- enforce layered architecture boundaries (routes → services → repositories)
+- check coding standards, naming, and security practices
+- confirm API contract stability and test coverage for changed code
+- classify findings by severity (critical, major, minor, suggestion)
+
+The `refactor-safe` skill guides safe code restructuring:
+
+- preserve external behavior and API contracts during structural changes
+- enforce incremental changes with test verification after each step
+- maintain dependency injection patterns and layer boundaries
+- prevent coverage decreases and mixed refactor + feature changes
+
+Each skill includes an inlined completion checklist — no separate reference files needed.
 
 ### Additional Copilot features you can add next
 

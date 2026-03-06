@@ -1,29 +1,34 @@
+```skill
 ---
 name: security-hardening
-description: Apply practical security hardening for this Node.js API, container, and deployment assets. Use when changing dependencies, runtime configuration, Docker/Helm manifests, or when preparing production releases.
+description: Apply security hardening for this Node.js API, container, and deployment assets. Use when changing dependencies, runtime config, Docker/Helm manifests, or preparing production releases.
 license: MIT
 ---
 
 # Security Hardening
 
-## When to Use This Skill
-
-Use when changes could affect runtime security, dependency risk, or deployment posture.
-
-## Hardening Workflow
+## Workflow
 
 1. Review dependency and runtime changes for risk.
 2. Ensure least-privilege defaults for container and Kubernetes settings.
-3. Ensure secrets are not committed and not hardcoded in configs.
-4. Verify request handling and error responses do not leak sensitive internals.
-5. Run available validation checks and document mitigations.
-6. Update root `README.md` if security-relevant workflow changed.
+3. Verify no secrets committed or hardcoded in configs.
+4. Verify error responses do not leak sensitive internals.
+5. Run validation checks (`npm audit`, container scans when available).
 
-## Security Guardrails
+## Rules
 
-- Prefer non-root containers and dropped Linux capabilities.
-- Keep image and dependencies minimal and up to date.
-- Avoid hardcoded credentials, API keys, and secrets in repo files.
-- Keep failure messages safe (no stack traces/secrets in production responses).
+- Non-root containers; dropped Linux capabilities.
+- Minimal image and dependencies; keep up to date.
+- No hardcoded credentials, API keys, or secrets.
+- Safe failure messages (no stack traces/secrets in production responses).
 
-See [security hardening checklist](./references/security-hardening-checklist.md).
+## Completion Checklist
+
+- [ ] Dependencies reviewed; `npm audit` clean or findings documented.
+- [ ] No secrets in code, config, or Helm values.
+- [ ] Container runs non-root with minimal privileges.
+- [ ] Error responses safe and non-revealing.
+- [ ] Unit tests pass after security changes.
+- [ ] Root `README.md` updated if security workflow changed.
+
+```

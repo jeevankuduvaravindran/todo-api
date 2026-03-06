@@ -1,42 +1,29 @@
+```skill
 ---
 name: ci-failure-triage
-description: Triage CI failures for this repository, with focus on the Azure pipeline in azure-pipelines.yml. Use when validation jobs fail in dependency install, unit tests/coverage, docker compose config, or helm template rendering.
+description: Triage CI failures in azure-pipelines.yml. Use when validation jobs fail in dependency install, unit tests/coverage, docker compose config, or helm template rendering.
 license: MIT
 ---
 
 # CI Failure Triage
 
-## When to Use This Skill
+Target pipeline: `azure-pipelines.yml` → `Validate` / `node_api_validation`
 
-Use when pipeline runs fail or when pre-merge checks are unstable.
+## Workflow
 
-Primary target in this repository:
-- `azure-pipelines.yml` stage/job: `Validate` / `node_api_validation`
-
-## Triage Workflow
-
-1. Identify the failed step and error signature.
+1. Identify failed step and error signature.
 2. Reproduce locally with the same command.
-3. Classify root cause and apply minimal fix.
-4. Re-run affected checks and ensure no regressions.
-5. Update root `README.md` if workflow expectations changed.
+3. Classify root cause; apply minimal fix.
+4. Re-run checks; ensure no regressions.
 
-## Step-Specific Playbook
+## Failure Playbook
 
-- **Install dependencies** (`npm ci`):
-  - Verify lockfile is committed and in sync.
-  - Check Node version mismatch and registry/network issues.
+**`npm ci`**: Lockfile out of sync → regenerate and commit. Node version mismatch → align with `engines`. Registry/network → retry or check config.
 
-- **Unit tests with coverage** (`npm test ...coverageReporters...`):
-  - Fix failing tests first, then coverage thresholds.
-  - Avoid weakening thresholds unless explicitly required.
+**`npm test` / coverage**: Fix failing tests first, then coverage gaps. Keep thresholds >= 90%. Check for CI-specific env assumptions.
 
-- **Compose validation** (`docker compose config`):
-  - Check YAML syntax and service field consistency.
-  - Validate command/healthcheck entries.
+**`docker compose config`**: YAML syntax errors, invalid service keys, malformed healthcheck/command strings. Validate indentation and field names.
 
-- **Helm render** (`helm template ...`):
-  - Check template/values key mismatches.
-  - Validate selectors, ports, probes, and required values.
+**`helm template`**: Missing values or wrong keys → align templates with `values.yaml`. Template function/indent issues. Invalid K8s object fields → verify probes/ports/selectors.
 
-See [CI failure signatures](./references/ci-failure-signatures.md) for common patterns and remediations.
+```
